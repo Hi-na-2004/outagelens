@@ -32,6 +32,9 @@ original reports.
   as a ribbon in the UI.
 - **Works without an LLM.** With `LLM_PROVIDER=none`, answers are assembled from the
   extracted fields. Ollama or Anthropic can be switched on with one env variable.
+  <img width="1897" height="1021" alt="Screenshot 2026-10-20 005703" src="https://github.com/user-attachments/assets/f0e17d84-2b05-406c-8fdc-981580a1ca9d" />
+  <img width="1885" height="953" alt="Screenshot 2026-10-20 211604" src="https://github.com/user-attachments/assets/600a238e-2763-41cc-84f2-70b773fa9310" />
+
 
 ## Architecture
 
