@@ -111,7 +111,7 @@ def search(
 
     if rerank and ordered:
         t = time.perf_counter()
-        ids = [cid for cid, _ in ordered[:n]]
+        ids = [cid for cid, _ in ordered[: s.rerank_top or n]]
         scores = reranker.score_pairs(query, [rows[c]["content"] for c in ids])
         ordered = sorted(zip(ids, scores), key=lambda kv: kv[1], reverse=True)
         timings["rerank_ms"] = _ms(t)

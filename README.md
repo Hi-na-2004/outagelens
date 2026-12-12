@@ -10,6 +10,8 @@
 
 # OutageLens
 
+**Live demo:** LIVE_URL_PLACEHOLDER (free server: the first request after a quiet period can take about a minute while it wakes up)
+
 During an incident, the most useful question is "has anyone seen this before?" Big
 companies publish hundreds of public postmortems, but nobody can read them all at 3 a.m.
 
@@ -30,8 +32,11 @@ original reports.
 - **Measured, not guessed.** `scripts/evaluate.py` and `scripts/eval_by_group.py` compare four retrieval strategies on a labelled query set; `scripts/benchmark.py` load tests the API. See [docs/evaluation.md](docs/evaluation.md).
 - **Latency you can see.** Every response includes a per-stage timing breakdown, shown
   as a ribbon in the UI.
+- **Runs on a free 512 MB server.** Embeddings and reranking run on ONNX Runtime (fastembed)
+  instead of PyTorch, with models baked in at build time and a cache for repeated queries.
+  PyTorch is still available with `INFERENCE_BACKEND=torch`.
 - **Works without an LLM.** With `LLM_PROVIDER=none`, answers are assembled from the
-  extracted fields. Ollama or Anthropic can be switched on with one env variable.
+  extracted fields. A local Ollama model can be switched on with one env variable.
   <img width="1897" height="1021" alt="Screenshot 2026-10-20 005703" src="https://github.com/user-attachments/assets/f0e17d84-2b05-406c-8fdc-981580a1ca9d" />
   <img width="1885" height="953" alt="Screenshot 2026-10-20 211604" src="https://github.com/user-attachments/assets/600a238e-2763-41cc-84f2-70b773fa9310" />
 
@@ -71,7 +76,7 @@ cp data/sources.example.csv data/sources.csv   # add 100+ postmortem URLs
 make collect && make ingest
 ```
 
-Run the unit tests (no database needed): `pip install -r requirements.txt && make test`
+Run the unit tests (no database or models needed): `pip install -r requirements.txt && make test`
 
 ## API
 
@@ -157,11 +162,33 @@ docker compose exec app python -m scripts.benchmark --queries eval/queries.final
 
 The article text in `data/raw/` is not included in this repo (it belongs to the original authors). Rebuild it from `data/sources.csv` with `docker compose exec app python -m scripts.collect`. The queries are in `eval/queries.final2.jsonl`: the first 6 are hand-written and the remaining 56 are LLM-drafted (also split into `queries.valid.jsonl`, `queries.drafts.jsonl` and `queries.drafts2.jsonl`).
 
+## Inference backend and deployment
+
+The first version ran both models on PyTorch. My own benchmark (above) showed reranking at
+about 5 s per query on CPU, and PyTorch alone needs more memory than a free 512 MB instance has.
+What changed:
+
+| Change | Why |
+|---|---|
+| `INFERENCE_BACKEND=onnx` (default): bge-small and the MiniLM cross-encoder run on ONNX Runtime via fastembed | No PyTorch in the serving image, so it fits a 512 MB instance; speed is measured in `results/backends.md` |
+| `RERANK_TOP`: rerank only the top N fused chunks | Reranking cost grows linearly with N; the quality impact is measured, not assumed |
+| Query-embedding LRU cache (`QUERY_CACHE_SIZE`) | Repeated queries skip the model |
+| Models downloaded at build time, warmed up at startup | A sleeping free server does not re-download them, and the first request is not a cold start |
+| GPU when available | fastembed picks the CUDA provider automatically if `onnxruntime-gpu` is installed (used for ingestion on Kaggle) |
+
+`scripts/compare_backends.py` measures both backends on the same machine and index with the query
+cache turned off (results in `results/backends.md`).
+
+**Live deployment (free):** Render web service ([`render.yaml`](render.yaml)) + Neon Postgres with
+pgvector. The database is filled once by [`notebooks/kaggle_ingest.ipynb`](notebooks/kaggle_ingest.ipynb),
+which also runs the evaluation and the backend comparison on Kaggle.
+
 ## Project layout
 
 ```
 app/              FastAPI app, retrieval, extraction, LLM adapters, UI
-scripts/          collect, ingest, evaluate, benchmark, eval template
+scripts/          collect, ingest, evaluate, benchmark, compare_backends, download_models
+notebooks/        Kaggle notebook: fill the live database, evaluate, compare backends
 tests/            chunking, fusion, metrics, extraction (no DB required)
 data/sample/      6 synthetic incidents for smoke tests only
 docs/             architecture notes and evaluation method

@@ -29,3 +29,4 @@ scripts/merge_check.py
 scripts/apply_drafts.py
 scripts/apply_new.py
 scratch/
+.models/
