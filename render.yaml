@@ -1,0 +1,25 @@
+# Render Blueprint for the live demo: FastAPI + ONNX Runtime on a free 512 MB instance,
+# data in Neon Postgres (pgvector). Load the data once with notebooks/kaggle_ingest.ipynb.
+services:
+  - type: web
+    name: outagelens
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt && python -m scripts.download_models
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: DATABASE_URL        # Neon connection string (postgresql://...?sslmode=require)
+        sync: false
+      - key: INFERENCE_BACKEND
+        value: onnx
+      - key: MODEL_CACHE_DIR     # inside the project, so models downloaded at build time are kept
+        value: ./.models
+      - key: INFERENCE_THREADS   # the free instance has a fraction of one CPU
+        value: "1"
+      - key: LLM_PROVIDER        # answers are assembled from the extracted fields
+        value: none

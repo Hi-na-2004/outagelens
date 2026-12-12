@@ -47,3 +47,46 @@ def test_metrics():
 def test_heuristic_category():
     assert heuristic_category("We deployed a release and had to roll back the rollout") == "bad_deploy"
     assert heuristic_category("nothing recognisable here") == "unknown"
+
+
+def test_onnx_model_name_maps_cross_encoder_to_xenova():
+    from app.services.rerank import onnx_model_name
+
+    assert onnx_model_name("cross-encoder/ms-marco-MiniLM-L-6-v2") == "Xenova/ms-marco-MiniLM-L-6-v2"
+    assert onnx_model_name("Xenova/other") == "Xenova/other"
+
+
+def test_normalize_gives_unit_vectors():
+    import numpy as np
+
+    from app.services.embeddings import _normalize
+
+    out = _normalize(np.array([[3.0, 4.0], [0.0, 0.0]]))
+    assert out[0] == pytest.approx([0.6, 0.8])
+    assert out[1] == pytest.approx([0.0, 0.0])  # zero vector stays finite
+
+
+def test_rerank_top_limits_cross_encoder_input(monkeypatch):
+    from app.config import get_settings
+    from app.services import retrieval
+
+    chunks = [{"id": i, "incident_id": i, "content": f"chunk {i}"} for i in range(1, 31)]
+    monkeypatch.setattr(retrieval.embeddings, "embed_query", lambda q: [0.0])
+    monkeypatch.setattr(
+        retrieval, "_query",
+        lambda sql, params: [{"id": i, "url": f"u{i}", "title": "", "company": "", "year": 0,
+                              "category": "", "summary": "", "root_cause": "", "detection": "",
+                              "mitigation": "", "prevention": "", "impact": ""} for i in params[0]]
+        if "FROM incidents WHERE id = ANY" in sql else chunks,
+    )
+    seen = {}
+
+    def fake_scores(query, passages):
+        seen["n"] = len(passages)
+        return list(range(len(passages)))  # last passage scores highest
+
+    monkeypatch.setattr(retrieval.reranker, "score_pairs", fake_scores)
+    monkeypatch.setattr(get_settings(), "rerank_top", 10)
+    out = retrieval.search("db pool full", mode="vector", rerank=True, top_k=3)
+    assert seen["n"] == 10
+    assert [r["url"] for r in out["results"]] == ["u10", "u9", "u8"]

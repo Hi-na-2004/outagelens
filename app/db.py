@@ -51,7 +51,7 @@ def get_pool() -> ConnectionPool:
     if _pool is None:
         _pool = ConnectionPool(
             get_settings().database_url,
-            min_size=2,
+            min_size=1,
             max_size=10,
             kwargs={"autocommit": True},
             configure=register_vector,

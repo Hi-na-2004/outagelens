@@ -1,0 +1,3 @@
+# Optional: the original PyTorch backend (INFERENCE_BACKEND=torch).
+-r requirements.txt
+sentence-transformers>=3.0

@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from . import db
 from .config import get_settings
-from .services import answer, retrieval
+from .services import answer, rerank, retrieval
 
 log = logging.getLogger("outagelens")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -23,6 +23,10 @@ STATIC = Path(__file__).parent / "static"
 async def lifespan(_: FastAPI):
     db.init_schema()
     db.get_pool()
+    if get_settings().warmup:
+        t0 = time.perf_counter()
+        rerank.warmup()
+        log.info("models ready in %.1fs (%s backend)", time.perf_counter() - t0, get_settings().inference_backend)
     yield
 
 
@@ -106,6 +110,7 @@ def stats():
         "chunks": chunks,
         "embed_model": s.embed_model,
         "rerank_model": s.rerank_model,
+        "inference_backend": s.inference_backend,
         "chunk_words": s.chunk_words,
         "chunk_overlap": s.chunk_overlap,
         "llm_provider": s.llm_provider,
